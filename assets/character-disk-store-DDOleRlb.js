@@ -1,0 +1,1 @@
+import{n as e}from"./rolldown-runtime-hePW80VL.js";import{l as t,s as n}from"./path-utils-DetyJ9DL.js";import{r,y as i}from"./fs-8MxBHIzq.js";var a=e({persistCharacterToDisk:()=>o});async function o(e,a){let o=t(n(e,`characters`));await r(o);let s=t(n(o,`${a.id}.json`));await i(s,JSON.stringify(a,null,2))}export{o as n,a as t};
