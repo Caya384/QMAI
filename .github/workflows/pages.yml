@@ -8,14 +8,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -30,6 +32,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check Web/PWA guards
+        run: npm run check:web-pwa
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -38,20 +43,21 @@ jobs:
         env:
           GITHUB_PAGES: "true"
 
-      - name: Publish to gh-pages
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rm -rf /tmp/qmai-gh-pages
-          mkdir -p /tmp/qmai-gh-pages
-          cp -R dist/. /tmp/qmai-gh-pages/
-          touch /tmp/qmai-gh-pages/.nojekyll
-          cd /tmp/qmai-gh-pages
-          git init
-          git checkout -b gh-pages
-          git add .
-          git commit -m "Deploy QMAI Web PWA"
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git push --force origin gh-pages
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
