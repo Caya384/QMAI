@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next"
 import { useWikiStore } from "@/stores/wiki-store"
 import { importBackup } from "@/lib/backup/import"
 import logoImg from "@/assets/QM-LOGO.png"
-import { isMobileTauri } from "@/lib/platform"
+import { usesManagedProjectStorage } from "@/lib/platform"
 
 interface WelcomeScreenProps {
   onCreateProject: () => void
@@ -21,7 +21,7 @@ export function WelcomeScreen({
   onSelectProject,
 }: WelcomeScreenProps) {
   const { t } = useTranslation()
-  const mobile = isMobileTauri()
+  const managedProjectStorage = usesManagedProjectStorage()
   const novelMode = useWikiStore((s) => s.novelMode)
   const [recentProjects, setRecentProjects] = useState<WikiProject[]>([])
   const [isRestoring, setIsRestoring] = useState(false)
@@ -85,7 +85,7 @@ export function WelcomeScreen({
             <Plus className="mr-2 h-4 w-4" />
             {t("welcome.newProject")}
           </Button>
-          {!mobile && (
+          {!managedProjectStorage && (
             <Button variant="outline" onClick={onOpenProject}>
               <FolderOpen className="mr-2 h-4 w-4" />
               {t("welcome.openProject")}
@@ -97,8 +97,8 @@ export function WelcomeScreen({
           </Button>
         </div>
 
-        {mobile && (
-          <p className="max-w-md text-center text-xs text-muted-foreground">iPadOS 不提供文件夹选择器；请新建项目，或使用“恢复数据”导入 QMAI 备份。</p>
+        {managedProjectStorage && (
+          <p className="max-w-md text-center text-xs text-muted-foreground">Web/PWA 使用浏览器本地存储；请新建项目，或使用“恢复数据”导入 QMAI 备份。</p>
         )}
 
         {recentProjects.length > 0 && (

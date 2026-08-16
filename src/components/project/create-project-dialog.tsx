@@ -13,7 +13,7 @@ import type { WikiProject } from "@/types/wiki"
 import { normalizePath } from "@/lib/path-utils"
 import { useWikiStore, type OutputLanguage } from "@/stores/wiki-store"
 import { saveOutputLanguage } from "@/lib/project-store"
-import { isMobileTauri, pickDirectory } from "@/lib/platform"
+import { pickDirectory, usesManagedProjectStorage } from "@/lib/platform"
 import { buildDefaultNovelDir } from "@/lib/default-paths"
 
 interface CreateProjectDialogProps {
@@ -24,7 +24,7 @@ interface CreateProjectDialogProps {
 
 export function CreateProjectDialog({ open: isOpen, onOpenChange, onCreated }: CreateProjectDialogProps) {
   const { t } = useTranslation()
-  const mobile = isMobileTauri()
+  const managedProjectStorage = usesManagedProjectStorage()
   const [name, setName] = useState("")
   const [path, setPath] = useState("")
   const [error, setError] = useState("")
@@ -33,7 +33,7 @@ export function CreateProjectDialog({ open: isOpen, onOpenChange, onCreated }: C
   const setOutputLanguage = useWikiStore((s) => s.setOutputLanguage)
 
   async function resolveDefaultParentDir(): Promise<string> {
-    if (mobile) return getMobileProjectsDir()
+    if (managedProjectStorage) return getMobileProjectsDir()
 
     let defaultPath = buildDefaultNovelDir("")
     try {
@@ -74,7 +74,7 @@ export function CreateProjectDialog({ open: isOpen, onOpenChange, onCreated }: C
   }, [hasInitializedPath, isOpen, path])
 
   async function handleBrowse() {
-    if (mobile) return
+    if (managedProjectStorage) return
     const dir = await pickDirectory()
     if (dir) setPath(dir)
   }
@@ -143,14 +143,14 @@ export function CreateProjectDialog({ open: isOpen, onOpenChange, onCreated }: C
             <div className="flex flex-col gap-2">
               <Label htmlFor="path">{t("project.parentDir")}</Label>
               <div className="flex gap-2">
-                <Input id="path" value={path} onChange={(e) => setPath(e.target.value)} placeholder={t("project.parentDirPlaceholder")} className="flex-1" readOnly={mobile} />
-                {!mobile && (
+                <Input id="path" value={path} onChange={(e) => setPath(e.target.value)} placeholder={t("project.parentDirPlaceholder")} className="flex-1" readOnly={managedProjectStorage} />
+                {!managedProjectStorage && (
                   <Button variant="outline" size="icon" onClick={handleBrowse} type="button">
                     <FolderOpen className="h-4 w-4" />
                   </Button>
                 )}
               </div>
-              {mobile && <p className="text-xs text-muted-foreground">iPad 版项目会安全保存在应用自己的项目目录中。</p>}
+              {managedProjectStorage && <p className="text-xs text-muted-foreground">Web/PWA 项目会安全保存到浏览器本地存储中，可通过备份导出迁移。</p>}
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
           </div>

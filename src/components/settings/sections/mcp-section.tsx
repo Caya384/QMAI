@@ -14,6 +14,7 @@ import {
 } from "@/lib/mcp/config"
 import { buildMcpRuntime } from "@/lib/mcp/runtime"
 import { RealMcpConnector } from "@/lib/mcp/real-connector"
+import { isTauri } from "@/lib/platform"
 
 interface TestState {
   loading: boolean
@@ -31,6 +32,7 @@ export function McpSection() {
   const [toolJsonDrafts, setToolJsonDrafts] = useState<Record<string, string>>({})
   const [testStates, setTestStates] = useState<Record<string, TestState>>({})
   const runtime = useMemo(() => buildMcpRuntime(mcpConfig), [mcpConfig])
+  const desktopOnly = !isTauri()
 
   async function persist(next: McpConfig) {
     const normalized = normalizeMcpConfig(next)
@@ -95,6 +97,13 @@ export function McpSection() {
   }
 
   async function testConnection(server: McpServerConfig) {
+    if (desktopOnly) {
+      setTestStates((prev) => ({
+        ...prev,
+        [server.id]: { loading: false, status: "error", toolCount: 0, message: t("settings.sections.mcp.desktopOnlyError") },
+      }))
+      return
+    }
     if (!server.enabled) {
       setTestStates((prev) => ({
         ...prev,
@@ -169,7 +178,7 @@ export function McpSection() {
             {t("settings.sections.mcp.description")}
           </p>
         </div>
-        <Button type="button" size="sm" className="shrink-0 gap-2" onClick={addSampleServer}>
+        <Button type="button" size="sm" className="shrink-0 gap-2" onClick={addSampleServer} disabled={desktopOnly}>
           <Plus className="h-4 w-4" />
           {t("settings.sections.mcp.addSample")}
         </Button>
@@ -183,6 +192,12 @@ export function McpSection() {
         })}
         {savedAt ? <span className="ml-2 text-emerald-600">{t("settings.sections.mcp.saved")}</span> : null}
       </div>
+
+      {desktopOnly ? (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200">
+          {t("settings.sections.mcp.desktopOnlyHint")}
+        </div>
+      ) : null}
 
       {runtime.warnings.length > 0 ? (
         <div className="space-y-1 rounded-md border border-amber-400/40 bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
@@ -205,6 +220,7 @@ export function McpSection() {
                 <button
                   type="button"
                   onClick={() => updateServer(server.id, { enabled: !server.enabled })}
+                  disabled={desktopOnly}
                   className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
                     server.enabled
                       ? "border-primary bg-primary"
@@ -251,6 +267,7 @@ export function McpSection() {
                   value={server.command ?? ""}
                   onChange={(event) => updateServer(server.id, { command: event.target.value || undefined })}
                   placeholder={t("settings.sections.mcp.startupPlaceholder")}
+                  disabled={desktopOnly}
                 />
                 <p className="text-xs text-muted-foreground">{t("settings.sections.mcp.startupHint")}</p>
               </div>
@@ -264,6 +281,7 @@ export function McpSection() {
                     updateServer(server.id, { args })
                   }}
                   placeholder={t("settings.sections.mcp.startupArgsHint")}
+                  disabled={desktopOnly}
                 />
                 <p className="text-xs text-muted-foreground">{t("settings.sections.mcp.startupArgsHint")}</p>
               </div>
@@ -273,7 +291,7 @@ export function McpSection() {
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={testStates[server.id]?.loading}
+                  disabled={desktopOnly || testStates[server.id]?.loading}
                   onClick={() => testConnection(server)}
                 >
                   {testStates[server.id]?.loading ? (

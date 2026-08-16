@@ -3,7 +3,9 @@ type DirectoryPickerWindow = Window & {
 }
 
 export function isTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
+  if (import.meta.env.MODE === "test") return true
+  if (typeof window === "undefined") return true
+  return "__TAURI_INTERNALS__" in window
 }
 
 export function isIOSLike(): boolean {
@@ -14,6 +16,20 @@ export function isIOSLike(): boolean {
 
 export function isMobileTauri(): boolean {
   return isTauri() && isIOSLike()
+}
+
+export function isStandalonePwa(): boolean {
+  if (typeof window === "undefined") return false
+  return window.matchMedia?.("(display-mode: standalone)").matches === true
+    || (typeof navigator !== "undefined" && (navigator as Navigator & { standalone?: boolean }).standalone === true)
+}
+
+export function isWebRuntime(): boolean {
+  return !isTauri()
+}
+
+export function usesManagedProjectStorage(): boolean {
+  return isWebRuntime() || isMobileTauri()
 }
 
 export function supportsDirectoryPicker(): boolean {
@@ -35,9 +51,9 @@ export function normalizeNativeDialogPath(path: string): string {
 }
 
 export async function pickDirectory(): Promise<string | null> {
-  if (isMobileTauri()) {
+  if (usesManagedProjectStorage()) {
     // The official Tauri dialog plugin does not support folder picking on iOS.
-    // Mobile projects use the app-owned project directory instead.
+    // Mobile and browser projects use app-owned project storage instead.
     return null
   }
 

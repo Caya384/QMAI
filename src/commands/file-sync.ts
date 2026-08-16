@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core"
 import type { SourceWatchConfig } from "@/stores/wiki-store"
 import { normalizeSourceWatchConfig } from "@/lib/source-watch-config"
+import { isTauri } from "@/lib/platform"
 
 export type FileChangeKind = "created" | "modified" | "deleted"
 export type FileChangeStatus = "pending" | "processing" | "done" | "failed" | "superseded"
@@ -37,11 +38,14 @@ export interface FileSyncPayload {
   tasks: FileChangeTask[]
 }
 
+const EMPTY_QUEUE: FileChangeQueue = { version: 1, tasks: [] }
+
 export function startProjectFileWatcher(
   projectId: string,
   projectPath: string,
   sourceWatchConfig?: SourceWatchConfig,
 ): Promise<FileChangeQueue> {
+  if (!isTauri()) return Promise.resolve(EMPTY_QUEUE)
   return invoke<FileChangeQueue>("start_project_file_watcher", {
     projectId,
     projectPath,
@@ -50,6 +54,7 @@ export function startProjectFileWatcher(
 }
 
 export function stopProjectFileWatcher(): Promise<void> {
+  if (!isTauri()) return Promise.resolve()
   return invoke<void>("stop_project_file_watcher")
 }
 
@@ -58,6 +63,7 @@ export function rescanProjectFiles(
   projectPath: string,
   sourceWatchConfig?: SourceWatchConfig,
 ): Promise<FileChangeRescanResult> {
+  if (!isTauri()) return Promise.resolve({ queue: EMPTY_QUEUE, changedTasks: [] })
   return invoke<FileChangeRescanResult>("rescan_project_files", {
     projectId,
     projectPath,
@@ -66,6 +72,7 @@ export function rescanProjectFiles(
 }
 
 export function getFileChangeQueue(projectPath: string): Promise<FileChangeQueue> {
+  if (!isTauri()) return Promise.resolve(EMPTY_QUEUE)
   return invoke<FileChangeQueue>("get_file_change_queue", { projectPath })
 }
 
@@ -74,6 +81,7 @@ export function retryFileChangeTask(
   projectPath: string,
   taskId: string,
 ): Promise<FileChangeQueue> {
+  if (!isTauri()) return Promise.resolve(EMPTY_QUEUE)
   return invoke<FileChangeQueue>("retry_file_change_task", { projectId, projectPath, taskId })
 }
 
@@ -82,5 +90,6 @@ export function ignoreFileChangeTask(
   projectPath: string,
   taskId: string,
 ): Promise<FileChangeQueue> {
+  if (!isTauri()) return Promise.resolve(EMPTY_QUEUE)
   return invoke<FileChangeQueue>("ignore_file_change_task", { projectId, projectPath, taskId })
 }

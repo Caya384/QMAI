@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 
 const host = process.env.TAURI_DEV_HOST
+const isGitHubPages = process.env.GITHUB_PAGES === "true"
 
 // Read version from package.json at config-load time so the Settings
 // UI can show the running app version without duplicating the string.
@@ -13,6 +14,7 @@ const pkgJson = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "packa
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
   plugins: [react(), tailwindcss()],
+  base: isGitHubPages ? "/QMAI/" : "/",
 
   resolve: {
     alias: { "@": path.resolve(import.meta.dirname, "./src") },

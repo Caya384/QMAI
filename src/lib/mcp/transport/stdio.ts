@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core"
+import { isTauri } from "@/lib/platform"
 import type { StdioTransport } from "./json-rpc"
 
 export interface TauriStdioTransportOptions {
@@ -15,6 +16,9 @@ export class TauriStdioTransport implements StdioTransport {
   constructor(private readonly options: TauriStdioTransportOptions) {}
 
   async start(): Promise<number> {
+    if (!isTauri()) {
+      throw new Error("stdio MCP 仅桌面端可用")
+    }
     if (this.pid !== null) return this.pid
     if (!this.startPromise) {
       this.startPromise = invoke<number>("mcp_stdio_spawn", {
