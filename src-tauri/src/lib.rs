@@ -28,21 +28,35 @@ fn log_diagnostic(message: String) {
     eprintln!("[frontend-diagnostic] message: {}", message);
 }
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+
+    // Must be registered first on desktop. The dependency itself is absent on iOS.
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             use tauri::Manager;
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
                 let _ = window.show();
                 let _ = window.set_focus();
             }
-        }))
+        }));
+    }
+
+    builder = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::default().build())
-        .plugin(tauri_plugin_http::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_http::init());
+
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+
+    builder
         .setup(|app| {
             use tauri::Manager;
             if let Ok(dir) = app.path().resource_dir() {
@@ -85,6 +99,7 @@ pub fn run() {
             commands::fs::read_file_as_base64,
             commands::fs::get_executable_dir,
             commands::fs::get_resource_dir,
+            commands::mobile_paths::get_mobile_projects_dir,
             commands::project::create_project,
             commands::project::open_project,
             commands::project::open_project_folder,
@@ -133,6 +148,7 @@ pub fn run() {
             log_diagnostic,
         ])
         .on_window_event(|window, event| {
+            #[cfg(desktop)]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 #[cfg(target_os = "macos")]
                 {
@@ -161,6 +177,9 @@ pub fn run() {
                     });
                 }
             }
+
+            #[cfg(mobile)]
+            let _ = (window, event);
         })
         .build(tauri::generate_context!())
         .unwrap_or_else(|e| {

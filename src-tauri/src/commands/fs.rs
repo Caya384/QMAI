@@ -71,7 +71,8 @@ fn replace_all_path_segments(path: &str, from: &str, to: &str) -> Option<String>
 }
 
 pub(crate) fn resolve_project_storage_path(path: &str) -> String {
-    let normalized = path.replace('\\', "/");
+    let native_path = crate::commands::mobile_paths::normalize_native_path(path);
+    let normalized = native_path.replace('\\', "/");
 
     // 先尝试替换所有 .llm-wiki → .qmai（可能有多个嵌套）
     if let Some(candidate) = replace_all_path_segments(&normalized, LEGACY_META_DIR, META_DIR) {

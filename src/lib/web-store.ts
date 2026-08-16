@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core"
+import { isTauri } from "@/lib/platform"
+import { webStoreDelete, webStoreGet, webStoreSet } from "@/lib/web-file-system"
 
 export const APP_STATE_ATOMIC_WRITE_COMMAND = "write_app_state_atomic"
 export const APP_STATE_PERSIST_DEBOUNCE_MS = 100
@@ -63,8 +65,27 @@ export function wrapStoreForAtomicPersist(
 }
 
 let storePromise: Promise<AtomicAppStateStore> | null = null
+const memoryStore = new Map<string, unknown>()
 
 export async function getStore(): Promise<AtomicAppStateStore> {
+  if (!isTauri()) {
+    if (typeof indexedDB === "undefined") {
+      return {
+        get: async <T>(key: string) => memoryStore.get(key) as T | undefined,
+        set: async (key, value) => {
+          memoryStore.set(key, value)
+        },
+        delete: async (key) => memoryStore.delete(key),
+        save: async () => {},
+      }
+    }
+    return {
+      get: webStoreGet,
+      set: webStoreSet,
+      delete: webStoreDelete,
+      save: async () => {},
+    }
+  }
   if (!storePromise) {
     storePromise = (async () => {
       const { load } = await import("@tauri-apps/plugin-store")

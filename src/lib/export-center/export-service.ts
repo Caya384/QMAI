@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core"
 import { serializeDocx } from "./docx-exporter"
 import { sanitizeExportFileName, serializeTxt } from "./txt-exporter"
 import type { ExportDocument, ExportFormat } from "./types"
+import { normalizeNativeDialogPath } from "@/lib/platform"
 
 interface SaveOptions {
   defaultPath: string
@@ -49,7 +50,8 @@ export function encodeExportBytesBase64(bytes: Uint8Array): string {
 const defaultDeps: ExportServiceDeps = {
   saveFile: async (options) => {
     const { save } = await import("@tauri-apps/plugin-dialog")
-    return save(options)
+    const selected = await save(options)
+    return selected ? normalizeNativeDialogPath(selected) : null
   },
   writeBinary: async (path, bytes) => {
     await invoke("write_export_file", { path, contentsBase64: encodeExportBytesBase64(bytes) })

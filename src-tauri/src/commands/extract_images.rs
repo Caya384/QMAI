@@ -475,6 +475,7 @@ pub fn extract_and_save_office_images(
 
 #[tauri::command]
 pub async fn extract_office_images_cmd(path: String) -> Result<Vec<ExtractedImage>, String> {
+    let path = crate::commands::mobile_paths::normalize_native_path(&path);
     tauri::async_runtime::spawn_blocking(move || {
         crate::panic_guard::run_guarded("extract_office_images", || {
             extract_office_images(&path, &ExtractOptions::default())
@@ -490,6 +491,9 @@ pub async fn extract_and_save_office_images_cmd(
     dest_dir: String,
     rel_to: String,
 ) -> Result<Vec<SavedImage>, String> {
+    let source_path = crate::commands::mobile_paths::normalize_native_path(&source_path);
+    let dest_dir = crate::commands::mobile_paths::normalize_native_path(&dest_dir);
+    let rel_to = crate::commands::mobile_paths::normalize_native_path(&rel_to);
     tauri::async_runtime::spawn_blocking(move || {
         crate::panic_guard::run_guarded("extract_and_save_office_images", || {
             extract_and_save_office_images(

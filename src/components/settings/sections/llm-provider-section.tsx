@@ -219,6 +219,11 @@ function PresetRow({
   const codexCliTimeoutMinutes = resolveCodexCliTimeoutMinutes(ov.codexCliTimeoutMinutes)
   const showLocalCliIsolation = preset.provider === "claude-code"
   const isCursorCliProvider = preset.provider === "cursor-cli"
+  const desktopOnlyProvider =
+    preset.provider === "claude-code" ||
+    preset.provider === "codex-cli" ||
+    preset.provider === "cursor-cli"
+  const unavailableInWeb = desktopOnlyProvider && !isTauri()
   const [testState, setTestState] = useState<ProviderTestState>({ kind: "idle" })
   const [modelOptions, setModelOptions] = useState<string[]>([])
   const [modelListState, setModelListState] = useState<ModelActionState>(null)
@@ -373,13 +378,14 @@ function PresetRow({
         {/* Toggle switch — 启用/停用 */}
         <button
           type="button"
-          onClick={onToggleEnabled}
+          onClick={unavailableInWeb ? undefined : onToggleEnabled}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
             isEnabled
               ? "border-primary bg-primary"
               : "border-muted-foreground/30 bg-muted-foreground/20 hover:bg-muted-foreground/30"
           }`}
-          title={isEnabled ? t("settings.sections.llm.toggleOff") : t("settings.sections.llm.toggleOn")}
+          disabled={unavailableInWeb}
+          title={unavailableInWeb ? t("settings.sections.llm.webDesktopOnlyTitle") : (isEnabled ? t("settings.sections.llm.toggleOff") : t("settings.sections.llm.toggleOn"))}
           aria-label={isEnabled ? t("settings.sections.llm.deactivate") : t("settings.sections.llm.activate")}
         >
           <span
@@ -393,6 +399,11 @@ function PresetRow({
       {/* Expanded config panel */}
       {isExpanded && (
         <div className="space-y-4 border-t bg-background/50 px-4 py-3">
+          {unavailableInWeb && (
+            <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+              {t("settings.sections.llm.webDesktopOnlyHint")}
+            </div>
+          )}
           {preset.provider === "custom" && (
             <div className="space-y-2">
               <Label>{t("settings.sections.llm.apiMode")}</Label>
@@ -674,7 +685,7 @@ function PresetRow({
               <button
                 type="button"
                 onClick={() => void loadModelOptions()}
-                disabled={modelListState?.loading || modelTestState?.loading}
+                disabled={unavailableInWeb || modelListState?.loading || modelTestState?.loading}
                 className="rounded-md border px-3 py-1.5 text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {modelListState?.loading
@@ -684,7 +695,7 @@ function PresetRow({
               <button
                 type="button"
                 onClick={() => void runSelectedModelTest()}
-                disabled={modelListState?.loading || modelTestState?.loading}
+                disabled={unavailableInWeb || modelListState?.loading || modelTestState?.loading}
                 className="rounded-md border px-3 py-1.5 text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {modelTestState?.loading
@@ -767,7 +778,7 @@ function PresetRow({
               <button
                 type="button"
                 onClick={() => void runProviderTest("connection")}
-                disabled={testState.kind === "running"}
+                disabled={unavailableInWeb || testState.kind === "running"}
                 className="rounded-md border px-3 py-1.5 text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {t("settings.sections.llm.testConnection")}
@@ -775,7 +786,7 @@ function PresetRow({
               <button
                 type="button"
                 onClick={() => void runProviderTest("function")}
-                disabled={testState.kind === "running"}
+                disabled={unavailableInWeb || testState.kind === "running"}
                 className="rounded-md border px-3 py-1.5 text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {t("settings.sections.llm.testFunction")}

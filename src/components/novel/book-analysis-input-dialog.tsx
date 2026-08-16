@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import type { BatchImportCandidate } from "@/lib/novel/book-analysis/batch-import-types"
 import type { AnalysisSkill } from "@/lib/novel/book-analysis/analysis-pipeline-types"
 import { normalizePath } from "@/lib/path-utils"
+import { normalizeNativeDialogPath } from "@/lib/platform"
 
 interface BookAnalysisInputDialogProps {
   open: boolean
@@ -110,6 +111,7 @@ export function BookAnalysisInputDialog({
 
       const selectedPaths = (typeof selected === "string" ? [selected] : selected ?? [])
         .filter((path): path is string => typeof path === "string")
+        .map(normalizeNativeDialogPath)
       const knownPaths = new Set(filesRef.current.map((file) => getPathKey(file.sourcePath)))
       const nextFiles: BatchImportCandidate[] = []
       const failureMessages: string[] = []

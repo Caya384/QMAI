@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core"
-import { open } from "@tauri-apps/plugin-dialog"
-import { listen, type UnlistenFn } from "@tauri-apps/api/event"
 import { loadRegistry, upsertProjectInfo } from "@/lib/project-identity"
 import { refreshProjectState } from "@/lib/project-refresh"
 import { useWikiStore } from "@/stores/wiki-store"
 import { normalizePath } from "@/lib/path-utils"
+import { getMobileProjectsDir } from "@/commands/fs"
+import { importWebSnapshot } from "@/lib/web-file-system"
+import { isMobileTauri, isTauri, normalizeNativeDialogPath } from "@/lib/platform"
 import type {
   ImportParams,
   ImportResult,
@@ -14,6 +15,65 @@ import type {
   BackupManifestPreview,
   BackupProgressCallback,
 } from "./types"
+
+interface WebBackupPayload {
+  backupVersion?: number
+  contents?: BackupManifestPreview["contents"]
+  webSnapshot?: unknown
+  localStorageData?: Record<string, string>
+}
+
+let selectedWebBackup: WebBackupPayload | null = null
+
+function selectWebBackupPayload(): Promise<WebBackupPayload | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input")
+    input.type = "file"
+    input.accept = ".json,.qmai-backup.json,application/json"
+    input.onchange = async () => {
+      const file = input.files?.[0]
+      if (!file) {
+        resolve(null)
+        return
+      }
+      try {
+        resolve(JSON.parse(await file.text()) as WebBackupPayload)
+      } catch (error) {
+        reject(error)
+      }
+    }
+    input.click()
+  })
+}
+
+function buildWebManifest(payload: WebBackupPayload): BackupManifestPreview {
+  const snapshot = payload.webSnapshot as { files?: Array<{ path?: string }> } | undefined
+  const projectPaths = Array.from(new Set(
+    (snapshot?.files ?? [])
+      .map((entry) => entry.path)
+      .filter((path): path is string => typeof path === "string")
+      .map((path) => {
+        const match = /^\/qmai-projects\/[^/]+/.exec(path)
+        return match?.[0]
+      })
+      .filter((path): path is string => !!path),
+  ))
+  return {
+    backupVersion: payload.backupVersion ?? 1,
+    contents: payload.contents ?? {
+      globalConfig: true,
+      uiPreferences: !!payload.localStorageData,
+      credentials: false,
+    },
+    projects: projectPaths.map((path) => ({
+      id: `web-${normalizePath(path).replace(/[^a-zA-Z0-9]/g, "_")}`,
+      path,
+      name: path.split("/").filter(Boolean).pop() ?? "QMAI Project",
+      pathAccessible: true,
+      sections: ["content", "memory", "analysis", "indexes", "trash"],
+    })),
+  }
+}
 
 /**
  * 如果导入的项目包含当前打开的项目，则刷新当前项目的文件树和数据版本，
@@ -40,6 +100,7 @@ async function refreshCurrentProjectIfNeeded(restoredProjects: Array<{ path: str
  *          如果用户取消选择，返回 null。
  */
 async function checkAndRemapPaths(zipPath: string): Promise<Record<string, string> | null> {
+  if (!isTauri()) return {}
   let manifest: ProjectManifestEntry[]
   try {
     const preview = await invoke<BackupManifestPreview>("read_backup_manifest", { zipPath })
@@ -47,6 +108,16 @@ async function checkAndRemapPaths(zipPath: string): Promise<Record<string, strin
   } catch {
     // manifest 读取失败，回退到原行为（直接导入）
     return {}
+  }
+
+  if (isMobileTauri()) {
+    const baseDir = await getMobileProjectsDir()
+    const overrides: Record<string, string> = {}
+    for (const project of manifest) {
+      const folderName = project.path.split(/[\\/]/).filter(Boolean).pop() || project.name || project.id
+      overrides[project.id] = `${baseDir}/${folderName}`
+    }
+    return overrides
   }
 
   const inaccessibleProjects = manifest.filter((p) => !p.pathAccessible)
@@ -62,6 +133,7 @@ async function checkAndRemapPaths(zipPath: string): Promise<Record<string, strin
     .join("\n")
 
   // 弹窗让用户选择新的基础目录
+  const { open } = await import("@tauri-apps/plugin-dialog")
   const newBaseDir = await open({
     title: `以下 ${inaccessibleProjects.length} 个项目路径不可用，请选择新的存放目录：\n${projectList}`,
     directory: true,
@@ -88,18 +160,29 @@ async function checkAndRemapPaths(zipPath: string): Promise<Record<string, strin
  * 供 UI 组件在导入前预览项目列表使用。
  */
 export async function readBackupManifest(zipPath: string): Promise<BackupManifestPreview> {
-  return await invoke<BackupManifestPreview>("read_backup_manifest", { zipPath })
+  if (!isTauri()) {
+    if (!selectedWebBackup || zipPath !== "web-backup") throw new Error("Invalid QMAI web backup")
+    return buildWebManifest(selectedWebBackup)
+  }
+  return await invoke<BackupManifestPreview>("read_backup_manifest", {
+    zipPath: normalizeNativeDialogPath(zipPath),
+  })
 }
 
 /**
  * 打开文件选择对话框选择备份文件。
  */
 export async function selectBackupFile(): Promise<string | null> {
+  if (!isTauri()) {
+    selectedWebBackup = await selectWebBackupPayload()
+    return selectedWebBackup ? "web-backup" : null
+  }
+  const { open } = await import("@tauri-apps/plugin-dialog")
   const zipPath = await open({
     filters: [{ name: "ZIP 备份文件", extensions: ["zip"] }],
     multiple: false,
   })
-  return typeof zipPath === "string" ? zipPath : null
+  return typeof zipPath === "string" ? normalizeNativeDialogPath(zipPath) : null
 }
 
 export async function importBackup(
@@ -123,6 +206,57 @@ export async function importBackup(
     }
   }
 
+  zipPath = normalizeNativeDialogPath(zipPath)
+
+  if (!isTauri()) {
+    const payload = selectedWebBackup
+    if (!payload?.webSnapshot) {
+      return {
+        success: false,
+        appState: null,
+        localStorageData: null,
+        projects: [],
+        warnings: [],
+        error: "无效的 QMAI Web/PWA 备份",
+      }
+    }
+    onProgress?.({ operation: "import", stage: "restore", current: 0, total: 1, message: "Restoring browser data" })
+    await importWebSnapshot(payload.webSnapshot)
+    if (payload.localStorageData) {
+      for (const [key, value] of Object.entries(payload.localStorageData)) {
+        localStorage.setItem(key, value)
+      }
+    }
+    const manifest = buildWebManifest(payload)
+    const projectsRestored = manifest.projects
+    for (const project of projectsRestored) {
+      await upsertProjectInfo(project.id, project.path, project.name)
+    }
+    await refreshCurrentProjectIfNeeded(projectsRestored.map((project) => ({
+      id: project.id,
+      path: project.path,
+      name: project.name,
+      success: true,
+      error: null,
+    })))
+    onProgress?.({ operation: "import", stage: "done", current: 1, total: 1, message: "Browser backup restored" })
+    return {
+      success: true,
+      appState: null,
+      localStorageData: payload.localStorageData ?? null,
+      projects: projectsRestored.map((project) => ({
+        id: project.id,
+        path: project.path,
+        name: project.name,
+        success: true,
+        error: null,
+      })),
+      warnings: [],
+      error: null,
+      replaceLocalStorage: false,
+    }
+  }
+
   // 导入前检查路径可达性，必要时弹窗让用户选择新目录
   const pathOverrides = strategy === "global-only" ? {} : await checkAndRemapPaths(zipPath)
   if (pathOverrides === null) {
@@ -143,7 +277,8 @@ export async function importBackup(
     projectPathOverrides: Object.keys(pathOverrides).length > 0 ? pathOverrides : undefined,
   }
 
-  let unlisten: UnlistenFn | undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  let unlisten: (() => void) | undefined
   try {
     if (onProgress) {
       unlisten = await listen("backup-progress", (event) => {

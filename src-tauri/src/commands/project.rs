@@ -3,6 +3,7 @@ use std::path::Path;
 
 use chrono::Local;
 use tauri::AppHandle;
+#[cfg(desktop)]
 use tauri_plugin_opener::OpenerExt;
 
 use crate::commands::fs::resolve_project_storage_path;
@@ -20,6 +21,7 @@ pub fn create_project(name: String, path: String) -> Result<WikiProject, String>
 }
 
 pub fn create_project_impl(name: String, path: String) -> Result<WikiProject, String> {
+    let path = crate::commands::mobile_paths::normalize_native_path(&path);
     let root = Path::new(&path).join(&name);
 
     if root.exists() {
@@ -240,6 +242,7 @@ related: []
 #[tauri::command]
 pub fn open_project(path: String) -> Result<WikiProject, String> {
     run_guarded("open_project", || {
+        let path = crate::commands::mobile_paths::normalize_native_path(&path);
         let root = Path::new(&path);
 
         validate_wiki_project_root(root)?;
@@ -260,9 +263,11 @@ pub fn open_project(path: String) -> Result<WikiProject, String> {
     })
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub fn open_project_folder(app: AppHandle, path: String) -> Result<(), String> {
     run_guarded("open_project_folder", || {
+        let path = crate::commands::mobile_paths::normalize_native_path(&path);
         let root = Path::new(&path);
         validate_wiki_project_root(root)?;
 
@@ -286,6 +291,14 @@ pub fn open_project_folder(app: AppHandle, path: String) -> Result<(), String> {
     })
 }
 
+#[cfg(mobile)]
+#[tauri::command]
+pub fn open_project_folder(app: AppHandle, path: String) -> Result<(), String> {
+    let _ = (app, path);
+    Err("iPadOS 不支持在 Finder/资源管理器中显示应用私有项目目录。".to_string())
+}
+
+#[cfg(desktop)]
 #[tauri::command]
 pub async fn open_file_location(app: AppHandle, path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -306,6 +319,13 @@ pub async fn open_file_location(app: AppHandle, path: String) -> Result<(), Stri
     })
     .await
     .map_err(|e| format!("open_file_location blocking task join error: {e}"))?
+}
+
+#[cfg(mobile)]
+#[tauri::command]
+pub async fn open_file_location(app: AppHandle, path: String) -> Result<(), String> {
+    let _ = (app, path);
+    Err("iPadOS 不支持在 Finder 中定位应用私有文件。".to_string())
 }
 
 pub fn validate_wiki_project_root(root: &Path) -> Result<(), String> {

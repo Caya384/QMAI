@@ -125,8 +125,9 @@ it("默认二进制写入桥接在 Rust 后端实现并注册", () => {
   expect(fsSource).toContain("validate_export_base64_length")
   expect(fsSource).toContain("write_export_file_enforces_64_mib_boundary")
   expect(libSource).toContain("commands::fs::write_export_file")
-  // default-run is main.rs; registration only in lib.rs leaves the command dead in the real binary.
-  expect(mainSource).toContain("commands::fs::write_export_file")
+  // The binary delegates to the shared Tauri 2 library entry point so desktop
+  // and mobile builds use the same registered command set.
+  expect(mainSource).toContain("qmai::run()")
   const serviceSource = readFileSync(resolve(process.cwd(), "src/lib/export-center/export-service.ts"), "utf8")
   expect(serviceSource).toContain("contentsBase64: encodeExportBytesBase64(bytes)")
 })

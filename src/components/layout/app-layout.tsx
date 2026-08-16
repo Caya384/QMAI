@@ -102,7 +102,7 @@ export function AppLayout({ onSwitchProject }: AppLayoutProps) {
 
   useEffect(() => {
     const savedCollapsed = localStorage.getItem("lk-sidebar-collapsed")
-    if (savedCollapsed === "1") {
+    if (savedCollapsed === "1" || window.matchMedia("(max-width: 900px)").matches) {
       setSidebarCollapsed(true)
     }
   }, [])

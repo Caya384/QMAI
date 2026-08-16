@@ -1,0 +1,186 @@
+name: Safe upstream sync
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPOSITORY: Mochocyang/QMAI
+  UPSTREAM_BRANCH: main
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Fetch upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          git remote add upstream "https://github.com/${UPSTREAM_REPOSITORY}.git"
+          git fetch upstream "${UPSTREAM_BRANCH}"
+
+      - name: Detect upstream changes
+        id: changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git merge-base --is-ancestor "upstream/${UPSTREAM_BRANCH}" HEAD; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "Fork main already contains upstream/${UPSTREAM_BRANCH}." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            echo "Upstream changes detected." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Create sync branch
+        if: steps.changes.outputs.has_changes == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="upstream-sync/${GITHUB_RUN_ID}"
+          git switch -c "$branch"
+          echo "SYNC_BRANCH=$branch" >> "$GITHUB_ENV"
+
+      - name: Merge upstream main
+        if: steps.changes.outputs.has_changes == 'true'
+        id: merge
+        shell: bash
+        run: |
+          set +e
+          git merge --no-ff --no-edit "upstream/${UPSTREAM_BRANCH}"
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            git diff --name-only --diff-filter=U > upstream-sync-conflicts.txt
+            {
+              echo "## Upstream sync stopped"
+              echo ""
+              echo "Merge conflicts were detected. Current production code was not changed."
+              echo ""
+              echo "### Conflict files"
+              sed 's/^/- /' upstream-sync-conflicts.txt
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          fi
+
+      - name: Upload conflict report
+        if: failure() && steps.changes.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-sync-conflicts
+          path: upstream-sync-conflicts.txt
+          if-no-files-found: ignore
+
+      - name: Install dependencies
+        if: steps.changes.outputs.has_changes == 'true'
+        run: npm ci
+
+      - name: Check Web/PWA guards
+        if: steps.changes.outputs.has_changes == 'true'
+        run: npm run check:web-pwa
+
+      - name: Typecheck
+        if: steps.changes.outputs.has_changes == 'true'
+        run: npm run typecheck
+
+      - name: Build web PWA
+        if: steps.changes.outputs.has_changes == 'true'
+        run: npm exec vite build
+        env:
+          GITHUB_PAGES: "true"
+
+      - name: Run related tests
+        if: steps.changes.outputs.has_changes == 'true'
+        run: >
+          npm exec vitest run
+          src/lib/hardcoded-ui-chinese-i18n.test.ts
+          src/lib/backup/export.spec.ts
+          src/lib/backup/import.spec.ts
+          src/lib/mcp/transport/stdio.spec.ts
+          src/commands/fs.spec.ts
+          src/lib/llm-client.usage.spec.ts
+          --testTimeout=20000
+
+      - name: Push sync branch
+        if: steps.changes.outputs.has_changes == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push --set-upstream origin "$SYNC_BRANCH"
+
+      - name: Create upstream sync pull request
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: actions/github-script@v7
+        env:
+          SYNC_BRANCH: ${{ env.SYNC_BRANCH }}
+          UPSTREAM_REPOSITORY: ${{ env.UPSTREAM_REPOSITORY }}
+          UPSTREAM_BRANCH: ${{ env.UPSTREAM_BRANCH }}
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const head = process.env.SYNC_BRANCH;
+            const base = "main";
+            const title = `Sync upstream ${process.env.UPSTREAM_REPOSITORY}:${process.env.UPSTREAM_BRANCH}`;
+            const body = [
+              "Automated safe upstream sync.",
+              "",
+              `- Upstream: \`${process.env.UPSTREAM_REPOSITORY}:${process.env.UPSTREAM_BRANCH}\``,
+              "- Merge conflicts: none",
+              "- Web/PWA guard check: passed",
+              "- Typecheck: passed",
+              "- GitHub Pages production build: passed",
+              "- Related Web/PWA tests: passed",
+              "",
+              "This PR intentionally does not force-push or merge into main. Review it before merging so the Web/PWA/iPad adaptations remain intact."
+            ].join("\n");
+            const { data: existing } = await github.rest.pulls.list({
+              owner,
+              repo,
+              state: "open",
+              head: `${owner}:${head}`,
+              base,
+            });
+            if (existing.length > 0) {
+              await github.rest.pulls.update({
+                owner,
+                repo,
+                pull_number: existing[0].number,
+                title,
+                body,
+              });
+              await core.summary.addRaw(`Updated existing PR: ${existing[0].html_url}`).write();
+            } else {
+              const { data: pr } = await github.rest.pulls.create({
+                owner,
+                repo,
+                title,
+                head,
+                base,
+                body,
+              });
+              await core.summary.addRaw(`Created PR: ${pr.html_url}`).write();
+            }

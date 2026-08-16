@@ -33,6 +33,7 @@ import {
 } from "./reasoning-retry"
 import { applyGlobalUserMemoryToMessages } from "./user-memory/request-integration"
 import type { UserMemoryDecision } from "./user-memory/decision-trace"
+import { isTauri } from "./platform"
 import {
   buildLlmRequestCacheTrace,
   buildLlmRequestPrefixDescriptor,
@@ -375,6 +376,11 @@ export async function streamChat(
   // Claude Code CLI uses a subprocess transport (stdin/stdout), not
   // HTTP. Dispatch before getProviderConfig — that function throws for
   // this provider because it has no URL/headers.
+  if (isLocalCliProvider(runtimeConfig.provider) && !isTauri()) {
+    onError(new Error("Claude Code CLI、Codex CLI、Cursor CLI 仅桌面端可用。Web/PWA 请使用网络/API 类型的 AI provider。"))
+    return
+  }
+
   if (runtimeConfig.provider === "claude-code") {
     return streamLocalWithTrace((localCallbacks) =>
       streamViaClaudeCodeCli(runtimeConfig, budgetedMessages, localCallbacks, signal, effectiveRequestOverrides))

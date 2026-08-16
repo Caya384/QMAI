@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { normalizeNativeDialogPath } from "@/lib/platform"
 import {
   BookOpenCheck,
   BookText,
@@ -684,7 +685,7 @@ export function SidebarPanel() {
       filters: [{ name: "章节文档", extensions: [...CHAPTER_IMPORT_EXTENSIONS] }],
     })
     if (!selected || (Array.isArray(selected) && selected.length === 0)) return
-    const sourcePaths = Array.isArray(selected) ? selected : [selected]
+    const sourcePaths = (Array.isArray(selected) ? selected : [selected]).map(normalizeNativeDialogPath)
 
     const memoryDecision = await confirmChapterMemoryExtraction(sourcePaths.length)
     if (memoryDecision === "cancel") return
@@ -714,7 +715,8 @@ export function SidebarPanel() {
       directory: true,
       title: "导入章节文件夹",
     })
-    const selectedFolder = Array.isArray(selected) ? selected[0] : selected
+    const selectedFolderRaw = Array.isArray(selected) ? selected[0] : selected
+    const selectedFolder = typeof selectedFolderRaw === "string" ? normalizeNativeDialogPath(selectedFolderRaw) : selectedFolderRaw
     if (!selectedFolder || typeof selectedFolder !== "string") return
     const candidates = await collectChapterImportCandidatesFromFolder(selectedFolder)
 
@@ -759,7 +761,7 @@ export function SidebarPanel() {
       ],
     })
     if (!selected || (Array.isArray(selected) && selected.length === 0)) return
-    const sourcePaths = Array.isArray(selected) ? selected : [selected]
+    const sourcePaths = (Array.isArray(selected) ? selected : [selected]).map(normalizeNativeDialogPath)
 
     setOutlineImporting(true)
     try {
@@ -792,7 +794,8 @@ export function SidebarPanel() {
       title: t("novel.outlineImport.importFolderTitle", { defaultValue: "导入大纲文件夹" }),
     })
     if (!selected || typeof selected !== "string") return
-    const candidates = await collectOutlineImportCandidatesFromFolder(selected)
+    const selectedFolder = normalizeNativeDialogPath(selected)
+    const candidates = await collectOutlineImportCandidatesFromFolder(selectedFolder)
 
     if (candidates.length === 0) {
       window.alert(t("novel.outlineImport.emptyResult", { defaultValue: "没有找到可导入的大纲文档。" }))
