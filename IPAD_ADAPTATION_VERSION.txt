@@ -1,0 +1,2 @@
+QMAI 3.2.2 iPad adaptation v1
+Base: user-provided QMAI-main.zip

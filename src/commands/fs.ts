@@ -199,3 +199,7 @@ export async function getExecutableDir(): Promise<string> {
 export async function getResourceDir(): Promise<string> {
   return invoke<string>("get_resource_dir")
 }
+
+export async function getMobileProjectsDir(): Promise<string> {
+  return invoke<string>("get_mobile_projects_dir")
+}

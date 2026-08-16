@@ -5,6 +5,8 @@ import { loadRegistry, upsertProjectInfo } from "@/lib/project-identity"
 import { refreshProjectState } from "@/lib/project-refresh"
 import { useWikiStore } from "@/stores/wiki-store"
 import { normalizePath } from "@/lib/path-utils"
+import { getMobileProjectsDir } from "@/commands/fs"
+import { isMobileTauri, normalizeNativeDialogPath } from "@/lib/platform"
 import type {
   ImportParams,
   ImportResult,
@@ -49,6 +51,16 @@ async function checkAndRemapPaths(zipPath: string): Promise<Record<string, strin
     return {}
   }
 
+  if (isMobileTauri()) {
+    const baseDir = await getMobileProjectsDir()
+    const overrides: Record<string, string> = {}
+    for (const project of manifest) {
+      const folderName = project.path.split(/[\\/]/).filter(Boolean).pop() || project.name || project.id
+      overrides[project.id] = `${baseDir}/${folderName}`
+    }
+    return overrides
+  }
+
   const inaccessibleProjects = manifest.filter((p) => !p.pathAccessible)
 
   if (inaccessibleProjects.length === 0) {
@@ -88,7 +100,9 @@ async function checkAndRemapPaths(zipPath: string): Promise<Record<string, strin
  * 供 UI 组件在导入前预览项目列表使用。
  */
 export async function readBackupManifest(zipPath: string): Promise<BackupManifestPreview> {
-  return await invoke<BackupManifestPreview>("read_backup_manifest", { zipPath })
+  return await invoke<BackupManifestPreview>("read_backup_manifest", {
+    zipPath: normalizeNativeDialogPath(zipPath),
+  })
 }
 
 /**
@@ -99,7 +113,7 @@ export async function selectBackupFile(): Promise<string | null> {
     filters: [{ name: "ZIP 备份文件", extensions: ["zip"] }],
     multiple: false,
   })
-  return typeof zipPath === "string" ? zipPath : null
+  return typeof zipPath === "string" ? normalizeNativeDialogPath(zipPath) : null
 }
 
 export async function importBackup(
@@ -122,6 +136,8 @@ export async function importBackup(
       }
     }
   }
+
+  zipPath = normalizeNativeDialogPath(zipPath)
 
   // 导入前检查路径可达性，必要时弹窗让用户选择新目录
   const pathOverrides = strategy === "global-only" ? {} : await checkAndRemapPaths(zipPath)

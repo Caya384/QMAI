@@ -4,10 +4,16 @@
  * - 浏览器: 退化为在浏览器里打开文件链接（多数情况不可用，但不会硬崩）
  */
 
-import { isTauri } from "@/lib/platform"
+import { isMobileTauri, isTauri } from "@/lib/platform"
 
 export async function revealInFileManager(filePath: string): Promise<void> {
   if (!filePath) return
+  if (isMobileTauri()) {
+    // iOS has no Finder-style "reveal in folder" operation for app-private files.
+    // Treat the action as unavailable instead of invoking an unsupported opener command.
+    console.info("[revealInFileManager] iPadOS does not support revealing app-private files")
+    return
+  }
   if (isTauri()) {
     try {
       const opener = await import("@tauri-apps/plugin-opener")

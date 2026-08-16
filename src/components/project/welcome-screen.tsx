@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next"
 import { useWikiStore } from "@/stores/wiki-store"
 import { importBackup } from "@/lib/backup/import"
 import logoImg from "@/assets/QM-LOGO.png"
+import { isMobileTauri } from "@/lib/platform"
 
 interface WelcomeScreenProps {
   onCreateProject: () => void
@@ -20,6 +21,7 @@ export function WelcomeScreen({
   onSelectProject,
 }: WelcomeScreenProps) {
   const { t } = useTranslation()
+  const mobile = isMobileTauri()
   const novelMode = useWikiStore((s) => s.novelMode)
   const [recentProjects, setRecentProjects] = useState<WikiProject[]>([])
   const [isRestoring, setIsRestoring] = useState(false)
@@ -83,15 +85,21 @@ export function WelcomeScreen({
             <Plus className="mr-2 h-4 w-4" />
             {t("welcome.newProject")}
           </Button>
-          <Button variant="outline" onClick={onOpenProject}>
-            <FolderOpen className="mr-2 h-4 w-4" />
-            {t("welcome.openProject")}
-          </Button>
+          {!mobile && (
+            <Button variant="outline" onClick={onOpenProject}>
+              <FolderOpen className="mr-2 h-4 w-4" />
+              {t("welcome.openProject")}
+            </Button>
+          )}
           <Button variant="secondary" onClick={handleRestoreBackup} disabled={isRestoring}>
             <Database className="mr-2 h-4 w-4" />
             {isRestoring ? "恢复中..." : "恢复数据"}
           </Button>
         </div>
+
+        {mobile && (
+          <p className="max-w-md text-center text-xs text-muted-foreground">iPadOS 不提供文件夹选择器；请新建项目，或使用“恢复数据”导入 QMAI 备份。</p>
+        )}
 
         {recentProjects.length > 0 && (
           <div className="w-full max-w-md">

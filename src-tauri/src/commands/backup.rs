@@ -1194,8 +1194,9 @@ pub fn do_read_backup_manifest(zip_path: &Path) -> Result<BackupManifestPreview,
 #[tauri::command]
 pub async fn export_backup(
     app: tauri::AppHandle,
-    params: ExportParams,
+    mut params: ExportParams,
 ) -> Result<ExportResult, String> {
+    params.save_path = crate::commands::mobile_paths::normalize_native_path(&params.save_path);
     run_guarded("export_backup", || {
         // 先通过 plugin-store 保存，确保磁盘文件是最新内存状态
         let app_data_dir = app
@@ -1228,8 +1229,20 @@ pub async fn export_backup(
 #[tauri::command]
 pub async fn import_backup(
     app: tauri::AppHandle,
-    params: ImportParams,
+    mut params: ImportParams,
 ) -> Result<ImportResult, String> {
+    params.zip_path = crate::commands::mobile_paths::normalize_native_path(&params.zip_path);
+    if let Some(projects) = params.projects.as_mut() {
+        for project in projects {
+            project.target_path =
+                crate::commands::mobile_paths::normalize_native_path(&project.target_path);
+        }
+    }
+    if let Some(overrides) = params.project_path_overrides.as_mut() {
+        for target in overrides.values_mut() {
+            *target = crate::commands::mobile_paths::normalize_native_path(target);
+        }
+    }
     run_guarded("import_backup", || {
         let app_data_dir = app
             .path()
@@ -1264,6 +1277,7 @@ pub async fn import_backup(
 #[tauri::command]
 pub async fn read_backup_manifest(zip_path: String) -> Result<BackupManifestPreview, String> {
     run_guarded("read_backup_manifest", || {
+        let zip_path = crate::commands::mobile_paths::normalize_native_path(&zip_path);
         let path = Path::new(&zip_path);
         do_read_backup_manifest(path)
     })

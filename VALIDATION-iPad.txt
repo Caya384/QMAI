@@ -1,0 +1,28 @@
+QMAI iPad/iOS adaptation validation report
+============================================
+Base: user-provided QMAI-main.zip
+QMAI version: 3.2.2
+
+Completed static checks in this environment:
+- Modified TypeScript/TSX files parsed successfully with TypeScript transpileModule.
+- package.json parsed successfully as JSON.
+- src-tauri/tauri.ios.conf.json parsed successfully as JSON.
+- Desktop/mobile capability JSON parsed successfully.
+- src-tauri/Cargo.toml parsed successfully with Python tomllib.
+- .github/workflows/ipad-ios.yml parsed successfully as YAML.
+- Temporary npm/node_modules and TypeScript build-cache files were removed before packaging.
+
+Not executable in this environment:
+- Full npm dependency installation/typecheck/build (the runtime could not complete npm ci reliably).
+- Rust cargo check (Rust toolchain is not installed in this runtime).
+- Tauri iOS init/build and Xcode signing (requires macOS + Xcode).
+
+The repository includes .github/workflows/ipad-ios.yml so the next copy uploaded to
+GitHub can run the real macOS iOS Simulator compile check automatically.
+
+Important runtime design choices:
+- iPad projects are stored under Tauri app_data_dir()/projects.
+- iOS file:// document-picker URIs are normalized at the frontend and Rust IPC boundary.
+- Desktop-only subprocess features are replaced with explicit mobile stubs.
+- LanceDB is replaced on mobile by .qmai/mobile-vectors.json while preserving vector_* IPC commands.
+- Desktop dependencies and desktop capabilities remain separated from iOS equivalents.

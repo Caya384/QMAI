@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core"
 import { save } from "@tauri-apps/plugin-dialog"
 import { listen, type UnlistenFn } from "@tauri-apps/api/event"
+import { normalizeNativeDialogPath } from "@/lib/platform"
 import type {
   BackupExportOptions,
   ExportParams,
@@ -50,12 +51,14 @@ export async function exportBackup(
     }
   }
 
+  const normalizedSavePath = normalizeNativeDialogPath(savePath)
+
   const localStorageData = options.includeUiPreferences
     ? collectLocalStorage(options.includeCredentials)
     : {}
 
   const params: ExportParams = {
-    savePath,
+    savePath: normalizedSavePath,
     includeGlobalConfig: options.includeGlobalConfig,
     includeUiPreferences: options.includeUiPreferences,
     includeCredentials: options.includeCredentials,

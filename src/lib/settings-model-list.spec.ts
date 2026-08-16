@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 vi.mock("@/lib/platform", () => ({
   isTauri: () => true,
+  isMobileTauri: () => false,
 }))
 
 function customConfig(overrides: Partial<LlmConfig> = {}): LlmConfig {
